@@ -702,3 +702,129 @@
     page-break-inside: avoid;
   }
 }
+
+
+/* GitHub / Obsidian Callouts (Admonitions) */
+.prose blockquote.md-callout {
+  font-style: normal;
+  border-left-width: 4px;
+  border-radius: 0.75rem;
+  padding: 0.85rem 1.1rem;
+  margin: 1.25rem 0;
+}
+
+.prose blockquote.md-callout > p.md-callout-title {
+  margin: 0 0 0.4rem 0;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.prose blockquote.md-callout > p:last-child {
+  margin-bottom: 0;
+}
+
+.prose blockquote.md-callout-note {
+  border-left-color: #2563eb;
+  background-color: rgba(37, 99, 235, 0.08);
+}
+.prose blockquote.md-callout-note > p.md-callout-title {
+  color: #1d4ed8;
+}
+.dark .prose blockquote.md-callout-note > p.md-callout-title {
+  color: #60a5fa;
+}
+
+.prose blockquote.md-callout-tip {
+  border-left-color: #059669;
+  background-color: rgba(5, 150, 105, 0.08);
+}
+.prose blockquote.md-callout-tip > p.md-callout-title {
+  color: #047857;
+}
+.dark .prose blockquote.md-callout-tip > p.md-callout-title {
+  color: #34d399;
+}
+
+.prose blockquote.md-callout-important {
+  border-left-color: #7c3aed;
+  background-color: rgba(124, 58, 237, 0.08);
+}
+.prose blockquote.md-callout-important > p.md-callout-title {
+  color: #6d28d9;
+}
+.dark .prose blockquote.md-callout-important > p.md-callout-title {
+  color: #a78bfa;
+}
+
+.prose blockquote.md-callout-warning {
+  border-left-color: #d97706;
+  background-color: rgba(217, 119, 6, 0.1);
+}
+.prose blockquote.md-callout-warning > p.md-callout-title {
+  color: #b45309;
+}
+.dark .prose blockquote.md-callout-warning > p.md-callout-title {
+  color: #fbbf24;
+}
+
+.prose blockquote.md-callout-caution {
+  border-left-color: #dc2626;
+  background-color: rgba(220, 38, 38, 0.09);
+}
+.prose blockquote.md-callout-caution > p.md-callout-title {
+  color: #b91c1c;
+}
+.dark .prose blockquote.md-callout-caution > p.md-callout-title {
+  color: #f87171;
+}
+
+/* YAML Frontmatter Metadata Card */
+.md-frontmatter {
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.md-frontmatter-header {
+  padding: 0.45rem 0.9rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+}
+
+.md-frontmatter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0.9rem;
+  margin: 0;
+}
+
+.md-frontmatter-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.md-frontmatter-row dt {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted-foreground);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.md-frontmatter-row dd {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--foreground);
+  word-break: break-word;
+}

@@ -15,6 +15,9 @@ import {
     Loader2,
     Sparkles,
     Code2,
+    Share2,
+    FolderArchive,
+    FileType2,
 } from 'lucide-react';
 
 /**
@@ -830,6 +833,60 @@ export default function ExportManager({ className }: ExportManagerProps) {
         }, 60);
     };
 
+    const handleDownloadDocx = async () => {
+        const file = requireActiveFile();
+        if (!file) return;
+        closeMenu();
+        addNotification('Generando documento Word (.docx)...', 'info');
+        try {
+            const { markdownToDocxBlob } = await import('@/lib/docxExport');
+            const baseName = getSafeBaseFilename(file.name);
+            const blob = await markdownToDocxBlob(file.content, { title: baseName });
+            triggerFileDownload(blob, `${baseName}.docx`);
+            addNotification(`Word generado: "${baseName}.docx"`, 'success');
+        } catch {
+            addNotification('No se pudo generar el archivo Word (.docx)', 'error');
+        }
+    };
+
+    const handleShareUrl = async () => {
+        const file = requireActiveFile();
+        if (!file) return;
+        closeMenu();
+        try {
+            const { buildShareUrl } = await import('@/lib/shareLink');
+            const { url, tooLarge } = await buildShareUrl(file.name, file.content);
+            await navigator.clipboard.writeText(url);
+            addNotification(
+                tooLarge
+                    ? 'Enlace copiado (documento largo: algunos navegadores podrían truncar URLs > 32 KB)'
+                    : 'Enlace comprimido copiado al portapapeles (100% sin servidor)',
+                tooLarge ? 'info' : 'success'
+            );
+        } catch {
+            addNotification('No se pudo generar o copiar el enlace compartido', 'error');
+        }
+    };
+
+    const handleDownloadWorkspaceZip = async () => {
+        if (files.length === 0) {
+            addNotification('No hay archivos en el workspace para exportar', 'info');
+            return;
+        }
+        closeMenu();
+        addNotification('Empaquetando workspace en ZIP...', 'info');
+        try {
+            const { createZipBlob } = await import('@/lib/workspaceZip');
+            const blob = await createZipBlob(
+                files.map((f) => ({ name: f.name, content: f.content }))
+            );
+            triggerFileDownload(blob, 'markdown-tools-workspace.zip');
+            addNotification(`Workspace exportado (${files.length} archivos en .zip)`, 'success');
+        } catch {
+            addNotification('No se pudo exportar el workspace a ZIP', 'error');
+        }
+    };
+
     return (
         <div ref={containerRef} className={cn('relative inline-block', className)}>
             <button
@@ -932,6 +989,17 @@ export default function ExportManager({ className }: ExportManagerProps) {
                         type="button"
                         role="menuitem"
                         disabled={!activeFile}
+                        onClick={handleDownloadDocx}
+                        className="w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                        <FileType2 size={16} className="text-muted-foreground" aria-hidden="true" />
+                        <span>Descargar Word (.docx)</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        role="menuitem"
+                        disabled={!activeFile}
                         onClick={handleDownloadMarkdown}
                         className="w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50 cursor-pointer"
                     >
@@ -939,7 +1007,29 @@ export default function ExportManager({ className }: ExportManagerProps) {
                         <span>Descargar Markdown (.md)</span>
                     </button>
 
+                    <button
+                        type="button"
+                        role="menuitem"
+                        disabled={files.length === 0}
+                        onClick={handleDownloadWorkspaceZip}
+                        className="w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                        <FolderArchive size={16} className="text-muted-foreground" aria-hidden="true" />
+                        <span>Exportar Workspace (.zip)</span>
+                    </button>
+
                     <div role="separator" className="my-1.5 border-t border-border" />
+
+                    <button
+                        type="button"
+                        role="menuitem"
+                        disabled={!activeFile}
+                        onClick={handleShareUrl}
+                        className="w-full flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                        <Share2 size={16} className="text-muted-foreground" aria-hidden="true" />
+                        <span>Copiar enlace compartible</span>
+                    </button>
 
                     <button
                         type="button"

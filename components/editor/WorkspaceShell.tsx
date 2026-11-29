@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import 'katex/dist/katex.min.css';
 import { useAppStore, type FileNode } from '@/lib/store';
 import { generateId } from '@/lib/utils';
+import { consumeEditorImport, parseShareHash } from '@/lib/shareLink';
 import EditorLayout from '@/components/editor/EditorLayout';
 import HybridEditor from '@/components/editor/HybridEditor';
 import { FileText, Plus, Upload, LayoutTemplate } from 'lucide-react';
@@ -15,10 +16,61 @@ function TemplateDeepLinkSync() {
     const actionParam = searchParams.get('action');
     const appliedTemplateRef = useRef<string | null>(null);
     const appliedActionRef = useRef<string | null>(null);
+    const appliedHandoffRef = useRef(false);
     const hasHydrated = useAppStore((state) => state._hasHydrated);
 
     useEffect(() => {
         if (!hasHydrated) return;
+
+        // Consume queued files from standalone tool pages or #share= hash
+        if (!appliedHandoffRef.current) {
+            appliedHandoffRef.current = true;
+            const queued = consumeEditorImport();
+            if (queued.length > 0) {
+                const state = useAppStore.getState();
+                let lastId = '';
+                queued.forEach((item) => {
+                    const id = generateId('tool');
+                    state.addFile({
+                        id,
+                        name: item.name,
+                        content: item.content,
+                        type: 'file',
+                        parentId: null,
+                    });
+                    lastId = id;
+                });
+                if (lastId) {
+                    state.setActiveFileId(lastId);
+                    state.setUploadModalOpen(false);
+                    state.addNotification(
+                        queued.length === 1
+                            ? `"${queued[0].name}" abierto en el editor`
+                            : `${queued.length} archivos cargados en el editor`,
+                        'success'
+                    );
+                }
+            }
+
+            if (typeof window !== 'undefined' && window.location.hash.startsWith('#share=')) {
+                void parseShareHash(window.location.hash).then((shared) => {
+                    if (!shared) return;
+                    const state = useAppStore.getState();
+                    const id = generateId('share');
+                    state.addFile({
+                        id,
+                        name: shared.name,
+                        content: shared.content,
+                        type: 'file',
+                        parentId: null,
+                    });
+                    state.setActiveFileId(id);
+                    state.setUploadModalOpen(false);
+                    state.addNotification(`Documento compartido "${shared.name}" cargado`, 'success');
+                    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+                });
+            }
+        }
 
         if (actionParam && appliedActionRef.current !== actionParam) {
             appliedActionRef.current = actionParam;

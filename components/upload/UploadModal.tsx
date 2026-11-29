@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useId, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { FileText, Upload, X } from 'lucide-react';
 import ModalContainer from '@/components/ui/ModalContainer';
 import {
@@ -19,117 +19,207 @@ export interface UploadModalProps {
     onClose: () => void;
 }
 
+function hasDraggedFiles(event: DragEvent): boolean {
+    const types = event.dataTransfer?.types;
+    if (!types) return false;
+    return Array.from(types).includes('Files');
+}
+
+async function processMarkdownFileList(fileList: FileList): Promise<void> {
+    const state = useAppStore.getState();
+    const currentNames = state.files.map((file) => file.name);
+    let importedCount = 0;
+    let lastImportedName = '';
+
+    for (let index = 0; index < fileList.length; index += 1) {
+        const rawFile = fileList[index];
+        if (!isSupportedMarkdownFile(rawFile)) {
+            state.addNotification(
+                `Archivo "${rawFile.name}" no soportado. Usa formatos .md, .markdown o .txt.`,
+                'error'
+            );
+            continue;
+        }
+
+        try {
+            const content = await rawFile.text();
+            const exactBytes = getUtf8ByteLength(content);
+            const uniqueName = createUniqueFileName(rawFile.name, currentNames);
+            currentNames.push(uniqueName);
+
+            if (exactBytes > HEAVY_FILE_BYTES) {
+                state.addNotification(
+                    `"${uniqueName}" pesa ${formatBytes(exactBytes)} (> 2 MB). Considera dividirlo o gestionarlo con Binder / Binding Tool para mayor fluidez.`,
+                    'info'
+                );
+            }
+
+            const newFile: FileNode = {
+                id: generateId('file'),
+                name: uniqueName,
+                content,
+                type: 'file',
+                parentId: null,
+            };
+
+            state.addFile(newFile);
+            state.setActiveFileId(newFile.id);
+            importedCount += 1;
+            lastImportedName = uniqueName;
+        } catch {
+            state.addNotification(
+                `No se pudo leer el archivo "${rawFile.name}".`,
+                'error'
+            );
+        }
+    }
+
+    if (importedCount > 0) {
+        state.addNotification(
+            importedCount === 1
+                ? `Archivo "${lastImportedName}" cargado con éxito.`
+                : `Cargados ${importedCount} archivos con éxito.`,
+            'success'
+        );
+    }
+}
+
 /**
- * Accessible upload modal supporting drag-and-drop and multi-file import for Markdown documents.
+ * Accessible upload modal supporting full-screen drag-and-drop and multi-file import for Markdown documents.
  */
 export default function UploadModal({ isOpen, onClose }: UploadModalProps) {
     const titleId = useId();
+    const [isDragging, setIsDragging] = useState(false);
+    const dragDepthRef = useRef(0);
+
+    const handleFilesSelected = useCallback(
+        (fileList: FileList) => {
+            if (fileList.length === 0) return;
+            onClose();
+            void processMarkdownFileList(fileList);
+        },
+        [onClose]
+    );
+
+    useEffect(() => {
+        if (!isOpen) {
+            dragDepthRef.current = 0;
+            return;
+        }
+
+        const handleDragEnter = (event: DragEvent) => {
+            if (!hasDraggedFiles(event)) return;
+            event.preventDefault();
+            dragDepthRef.current += 1;
+            setIsDragging(true);
+        };
+
+        const handleDragOver = (event: DragEvent) => {
+            if (!hasDraggedFiles(event)) return;
+            event.preventDefault();
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = 'copy';
+            }
+            setIsDragging(true);
+        };
+
+        const handleDragLeave = (event: DragEvent) => {
+            if (!hasDraggedFiles(event)) return;
+            event.preventDefault();
+            dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+            if (dragDepthRef.current === 0) {
+                setIsDragging(false);
+            }
+        };
+
+        const handleDrop = (event: DragEvent) => {
+            event.preventDefault();
+            dragDepthRef.current = 0;
+            setIsDragging(false);
+            const droppedFiles = event.dataTransfer?.files;
+            if (droppedFiles && droppedFiles.length > 0) {
+                handleFilesSelected(droppedFiles);
+            }
+        };
+
+        const resetDragState = () => {
+            dragDepthRef.current = 0;
+            setIsDragging(false);
+        };
+
+        window.addEventListener('dragenter', handleDragEnter);
+        window.addEventListener('dragover', handleDragOver);
+        window.addEventListener('dragleave', handleDragLeave);
+        window.addEventListener('drop', handleDrop);
+        window.addEventListener('dragend', resetDragState);
+        window.addEventListener('blur', resetDragState);
+
+        return () => {
+            window.removeEventListener('dragenter', handleDragEnter);
+            window.removeEventListener('dragover', handleDragOver);
+            window.removeEventListener('dragleave', handleDragLeave);
+            window.removeEventListener('drop', handleDrop);
+            window.removeEventListener('dragend', resetDragState);
+            window.removeEventListener('blur', resetDragState);
+            dragDepthRef.current = 0;
+            setIsDragging(false);
+        };
+    }, [isOpen, handleFilesSelected]);
 
     return (
-        <ModalContainer
-            isOpen={isOpen}
-            onClose={onClose}
-            ariaLabelledBy={titleId}
-            maxWidthClassName="max-w-lg"
-            zIndexClassName="z-50"
-        >
-            <UploadModalBody titleId={titleId} onClose={onClose} />
-        </ModalContainer>
+        <>
+            <ModalContainer
+                isOpen={isOpen}
+                onClose={onClose}
+                ariaLabelledBy={titleId}
+                maxWidthClassName="max-w-2xl"
+                zIndexClassName="z-50"
+            >
+                <UploadModalBody
+                    titleId={titleId}
+                    onClose={onClose}
+                    isDragging={isDragging}
+                    onFilesSelected={handleFilesSelected}
+                />
+            </ModalContainer>
+
+            {isOpen && isDragging && (
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-accent/10 p-3 sm:p-6 backdrop-blur-[1px]"
+                >
+                    <div className="h-full w-full rounded-2xl border-4 border-dashed border-accent/80 shadow-[inset_0_0_48px_rgba(37,99,235,0.16)]" />
+                </div>
+            )}
+        </>
     );
 }
 
 function UploadModalBody({
     titleId,
     onClose,
+    isDragging,
+    onFilesSelected,
 }: {
     titleId: string;
     onClose: () => void;
+    isDragging: boolean;
+    onFilesSelected: (files: FileList) => void;
 }) {
     const dontShowSwitchId = useId();
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const [isDragging, setIsDragging] = useState(false);
 
     const {
         dontShowUploadOnStartup,
         setDontShowUploadOnStartup,
     } = useAppStore();
 
-    const processFileList = async (fileList: FileList) => {
-        const state = useAppStore.getState();
-        const currentNames = state.files.map((file) => file.name);
-        let importedCount = 0;
-        let lastImportedName = '';
-
-        for (let index = 0; index < fileList.length; index += 1) {
-            const rawFile = fileList[index];
-            if (!isSupportedMarkdownFile(rawFile)) {
-                state.addNotification(
-                    `Archivo "${rawFile.name}" no soportado. Usa formatos .md, .markdown o .txt.`,
-                    'error'
-                );
-                continue;
-            }
-
-            try {
-                const content = await rawFile.text();
-                const exactBytes = getUtf8ByteLength(content);
-                const uniqueName = createUniqueFileName(rawFile.name, currentNames);
-                currentNames.push(uniqueName);
-
-                if (exactBytes > HEAVY_FILE_BYTES) {
-                    state.addNotification(
-                        `"${uniqueName}" pesa ${formatBytes(exactBytes)} (> 2 MB). Considera dividirlo o gestionarlo con Binder / Binding Tool para mayor fluidez.`,
-                        'info'
-                    );
-                }
-
-                const newFile: FileNode = {
-                    id: generateId('file'),
-                    name: uniqueName,
-                    content,
-                    type: 'file',
-                    parentId: null,
-                };
-
-                state.addFile(newFile);
-                state.setActiveFileId(newFile.id);
-                importedCount += 1;
-                lastImportedName = uniqueName;
-            } catch {
-                state.addNotification(
-                    `No se pudo leer el archivo "${rawFile.name}".`,
-                    'error'
-                );
-            }
-        }
-
-        if (importedCount > 0) {
-            state.addNotification(
-                importedCount === 1
-                    ? `Archivo "${lastImportedName}" cargado con éxito.`
-                    : `Cargados ${importedCount} archivos con éxito.`,
-                'success'
-            );
-        }
-    };
-
     const handleFileInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
         const selectedFiles = event.target.files;
         if (selectedFiles && selectedFiles.length > 0) {
-            onClose();
-            void processFileList(selectedFiles);
+            onFilesSelected(selectedFiles);
         }
         event.target.value = '';
-    };
-
-    const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
-        event.preventDefault();
-        setIsDragging(false);
-        const droppedFiles = event.dataTransfer.files;
-        if (droppedFiles && droppedFiles.length > 0) {
-            onClose();
-            void processFileList(droppedFiles);
-        }
     };
 
     return (
@@ -172,15 +262,6 @@ function UploadModalBody({
                 <div
                     role="button"
                     tabIndex={0}
-                    onDrop={handleDrop}
-                    onDragOver={(event) => {
-                        event.preventDefault();
-                        setIsDragging(true);
-                    }}
-                    onDragLeave={(event) => {
-                        event.preventDefault();
-                        setIsDragging(false);
-                    }}
                     onClick={() => fileInputRef.current?.click()}
                     onKeyDown={(event) => {
                         if (event.key === 'Enter' || event.key === ' ') {
@@ -189,30 +270,32 @@ function UploadModalBody({
                         }
                     }}
                     className={cn(
-                        'rounded-2xl border-2 border-dashed p-8 text-center transition-all duration-200 cursor-pointer sm:p-10',
+                        'flex min-h-[220px] sm:min-h-[260px] flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition-all duration-200 cursor-pointer sm:p-12',
                         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         isDragging
-                            ? 'scale-[1.01] border-accent bg-accent/10'
+                            ? 'scale-[1.01] border-accent bg-accent/15'
                             : 'border-border hover:border-accent/60 hover:bg-muted/40'
                     )}
                 >
                     <div className="flex flex-col items-center gap-3.5">
                         <div
                             className={cn(
-                                'flex h-14 w-14 items-center justify-center rounded-2xl transition-colors',
+                                'flex h-16 w-16 items-center justify-center rounded-2xl transition-colors',
                                 isDragging
                                     ? 'bg-accent/20 text-accent-text'
                                     : 'bg-muted text-muted-foreground'
                             )}
                         >
-                            <Upload size={28} aria-hidden="true" />
+                            <Upload size={30} aria-hidden="true" />
                         </div>
 
                         <div>
-                            <p className="text-base font-semibold text-foreground sm:text-lg">
-                                {isDragging ? '¡Suelta los archivos aquí!' : 'Arrastra archivos aquí'}
+                            <p className="text-base font-semibold text-foreground sm:text-xl">
+                                {isDragging
+                                    ? '¡Suelta los archivos en cualquier parte de la pantalla!'
+                                    : 'Arrastra archivos aquí o en cualquier parte de la pantalla'}
                             </p>
-                            <p className="mt-1 text-sm text-muted-foreground">
+                            <p className="mt-1.5 text-sm text-muted-foreground">
                                 o haz clic para explorar tu equipo
                             </p>
                         </div>

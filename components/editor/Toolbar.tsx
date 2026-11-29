@@ -13,11 +13,13 @@ import {
     List,
     ListOrdered,
     ListTodo,
+    ListTree,
     Minus,
     Quote,
     Redo2,
     Search,
     Sigma,
+    Sparkles,
     Strikethrough,
     Subscript,
     Superscript,
@@ -54,6 +56,8 @@ export type ToolbarAction =
     | 'math-inline'
     | 'math-block'
     | 'mermaid'
+    | 'format'
+    | 'insert-toc'
     | 'templates'
     | 'find'
     | 'shortcuts';
@@ -228,6 +232,16 @@ const TOOLBAR_GROUPS: ReadonlyArray<ReadonlyArray<ToolbarItem>> = [
         },
     ],
     [
+        {
+            id: 'format',
+            label: 'Formatear y limpiar Markdown',
+            icon: <Sparkles size={15} aria-hidden="true" />,
+        },
+        {
+            id: 'insert-toc',
+            label: 'Insertar o actualizar Tabla de Contenidos (TOC)',
+            icon: <ListTree size={15} aria-hidden="true" />,
+        },
         {
             id: 'templates',
             label: 'Plantillas',

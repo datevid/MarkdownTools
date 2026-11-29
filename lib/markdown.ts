@@ -217,6 +217,110 @@ function rehypeSafeLinks() {
     };
 }
 
+const CALLOUT_CONFIG: Record<string, { label: string; variant: string }> = {
+    NOTE: { label: 'Nota', variant: 'note' },
+    TIP: { label: 'Consejo', variant: 'tip' },
+    IMPORTANT: { label: 'Importante', variant: 'important' },
+    WARNING: { label: 'Advertencia', variant: 'warning' },
+    CAUTION: { label: 'Precaución', variant: 'caution' },
+};
+
+function rehypeCallouts() {
+    return (tree: Root): void => {
+        visit(tree, 'element', (node: Element) => {
+            if (node.tagName !== 'blockquote') return;
+            const firstParagraph = node.children.find(
+                (child): child is Element => child.type === 'element' && child.tagName === 'p'
+            );
+            if (!firstParagraph || firstParagraph.children.length === 0) return;
+
+            const firstChild = firstParagraph.children[0];
+            if (firstChild.type !== 'text') return;
+
+            const match = firstChild.value.match(/^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:[ \t]*\n|[ \t]+|$)/i);
+            if (!match) return;
+
+            const key = match[1].toUpperCase();
+            const config = CALLOUT_CONFIG[key];
+            if (!config) return;
+
+            const remainder = firstChild.value.slice(match[0].length);
+            if (remainder.length > 0) {
+                firstChild.value = remainder;
+            } else {
+                firstParagraph.children.shift();
+                if (
+                    firstParagraph.children[0]?.type === 'element' &&
+                    firstParagraph.children[0].tagName === 'br'
+                ) {
+                    firstParagraph.children.shift();
+                }
+            }
+
+            if (firstParagraph.children.length === 0) {
+                const idx = node.children.indexOf(firstParagraph);
+                if (idx !== -1) node.children.splice(idx, 1);
+            }
+
+            const titleNode: Element = {
+                type: 'element',
+                tagName: 'p',
+                properties: {
+                    className: ['md-callout-title'],
+                },
+                children: [{ type: 'text', value: config.label }],
+            };
+
+            const existingClasses = getClassList(node);
+            node.properties = {
+                ...node.properties,
+                className: [...existingClasses, 'md-callout', `md-callout-${config.variant}`],
+                'data-callout': config.variant,
+            };
+            node.children.unshift(titleNode);
+        });
+    };
+}
+
+function extractFrontmatter(content: string): { html: string; body: string } {
+    const normalized = content.replace(/^\uFEFF/, '');
+    const match = normalized.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+    if (!match) {
+        return { html: '', body: content };
+    }
+
+    const rawYaml = match[1];
+    const entries: Array<{ key: string; value: string }> = [];
+    for (const rawLine of rawYaml.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#')) continue;
+        const colonIdx = line.indexOf(':');
+        if (colonIdx <= 0) continue;
+        const key = line.slice(0, colonIdx).trim();
+        const value = line.slice(colonIdx + 1).trim().replace(/^['"]|['"]$/g, '');
+        if (key) {
+            entries.push({ key, value: value || '—' });
+        }
+    }
+
+    if (entries.length === 0) {
+        return { html: '', body: content };
+    }
+
+    const rows = entries
+        .map(
+            (entry) =>
+                `<div class="md-frontmatter-row"><dt>${escapeHtml(entry.key)}</dt><dd>${escapeHtml(entry.value)}</dd></div>`
+        )
+        .join('');
+
+    const html = `<aside class="md-frontmatter not-prose" aria-label="Metadatos del documento"><div class="md-frontmatter-header">YAML Frontmatter</div><dl class="md-frontmatter-grid">${rows}</dl></aside>`;
+    return {
+        html,
+        body: normalized.slice(match[0].length),
+    };
+}
+
 function createMarkdownProcessor() {
     return unified()
         .use(remarkParse)
@@ -224,6 +328,7 @@ function createMarkdownProcessor() {
         .use(remarkMath)
         .use(remarkRehype)
         .use(rehypeMermaid)
+        .use(rehypeCallouts)
         .use(rehypeHighlight, {
             detect: false,
             plainText: ['text', 'txt', 'plain', 'math'],
@@ -250,13 +355,15 @@ function getMarkdownProcessor(): MarkdownProcessor {
 }
 
 /**
- * Transform a Markdown string into sanitized, highlighted HTML with Mermaid placeholders and KaTeX math.
+ * Transform a Markdown string into sanitized, highlighted HTML with YAML Frontmatter,
+ * GitHub/Obsidian callouts, Mermaid placeholders and KaTeX math.
  */
 export async function processMarkdown(content: string): Promise<string> {
     try {
+        const { html: frontmatterHtml, body } = extractFrontmatter(content);
         const processor = getMarkdownProcessor();
-        const file = await processor.process(content);
-        return String(file);
+        const file = await processor.process(body);
+        return `${frontmatterHtml}${String(file)}`;
     } catch (error) {
         const message =
             error instanceof Error ? error.message : 'Error desconocido al procesar Markdown';

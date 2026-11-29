@@ -13,6 +13,7 @@ export interface DocumentStats {
     lines: number;
     bytes: number;
     readingMinutes: number;
+    estimatedTokens: number;
 }
 
 /**
@@ -55,6 +56,7 @@ export function computeDocumentStats(text: string): DocumentStats {
             lines: 0,
             bytes: 0,
             readingMinutes: 0,
+            estimatedTokens: 0,
         };
     }
 
@@ -65,6 +67,7 @@ export function computeDocumentStats(text: string): DocumentStats {
     const lines = text.split(/\r\n|\r|\n/).length;
     const bytes = getUtf8ByteLength(text);
     const readingMinutes = words === 0 ? 0 : Math.max(1, Math.ceil(words / 200));
+    const estimatedTokens = chars === 0 ? 0 : Math.max(1, Math.ceil(chars / 4));
 
     return {
         words,
@@ -73,6 +76,7 @@ export function computeDocumentStats(text: string): DocumentStats {
         lines,
         bytes,
         readingMinutes,
+        estimatedTokens,
     };
 }
 

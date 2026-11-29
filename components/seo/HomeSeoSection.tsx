@@ -1,12 +1,12 @@
 import React from 'react';
 import Link from 'next/link';
 import {
-  Sparkles, GitBranch, Sigma, FileText, Layers, Download,
+  GitBranch, Sigma, FileText, Layers, Download,
   ShieldCheck, Keyboard, ArrowRight, ChevronDown
 } from 'lucide-react';
 import { SiteFooter } from '@/components/layout/SiteFooter';
 import { JsonLd } from '@/components/seo/JsonLd';
-import { SITE_NAME, SITE_URL, absoluteUrl } from '@/lib/siteConfig';
+import { SITE_NAME, SITE_URL, TOOL_LINKS, absoluteUrl } from '@/lib/siteConfig';
 
 const FAQ_ITEMS = [
   {
@@ -133,10 +133,6 @@ export function HomeSeoSection() {
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 space-y-16">
         {/* Hero / Unique H1 */}
         <section aria-labelledby="main-seo-heading" className="max-w-3xl space-y-4">
-          <div className="inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3 py-1 text-xs font-semibold text-foreground">
-            <Sparkles size={14} className="text-accent" aria-hidden="true" />
-            <span>100% Privado · Sin Registro · Web Worker 60 FPS</span>
-          </div>
           <h1
             id="main-seo-heading"
             className="text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-5xl"
@@ -147,7 +143,7 @@ export function HomeSeoSection() {
             Escribe documentación técnica, artículos científicos y archivos README sin fricción.
             Disfruta de vista dividida con scroll sincronizado, resaltado de código, diagramas{' '}
             <strong>Mermaid.js</strong>, fórmulas <strong>KaTeX</strong>, fusión de capítulos con{' '}
-            <strong>Binding Tool</strong> y exportación instantánea a PDF, HTML y Rich Text.
+            <strong>Binding Tool</strong> y exportación instantánea a PDF, Word, HTML y Rich Text.
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
             <a
@@ -158,10 +154,11 @@ export function HomeSeoSection() {
               <ArrowRight size={16} aria-hidden="true" />
             </a>
             <Link
-              href="/unir-archivos-markdown"
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold hover:bg-muted transition-colors"
+              href="/herramientas"
+              className="inline-flex items-center gap-2 rounded-xl border border-accent/40 bg-accent/10 px-4 py-2.5 text-sm font-bold text-accent-text hover:bg-accent/15 transition-colors"
             >
-              <span>Unir Archivos Markdown</span>
+              <span>Ver todas las herramientas ({TOOL_LINKS.length})</span>
+              <ArrowRight size={15} aria-hidden="true" />
             </Link>
             <Link
               href="/markdown-a-pdf"
@@ -170,11 +167,55 @@ export function HomeSeoSection() {
               <span>Markdown a PDF</span>
             </Link>
             <Link
-              href="/guia-markdown-mermaid-katex"
+              href="/generador-tablas-markdown"
               className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5 text-sm font-semibold hover:bg-muted transition-colors"
             >
-              <span>Guía Técnica</span>
+              <span>Generador de Tablas</span>
             </Link>
+          </div>
+        </section>
+
+        {/* Suite de Herramientas Dedicadas */}
+        <section aria-labelledby="suite-tools-heading" className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="suite-tools-heading" className="text-2xl font-bold tracking-tight">
+                Suite de herramientas Markdown dedicadas
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Cada herramienta cuenta con su propia página rápida y 100% privada en tu navegador.
+              </p>
+            </div>
+            <Link
+              href="/herramientas"
+              className="inline-flex items-center gap-1.5 text-sm font-bold text-accent-text hover:underline"
+            >
+              <span>Ir al Hub de Herramientas</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {TOOL_LINKS.map((tool) => (
+              <Link
+                key={tool.href}
+                href={tool.href}
+                className="group rounded-2xl border border-border bg-card p-4 transition-colors hover:border-accent/50 hover:bg-muted/30"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-foreground group-hover:text-accent-text transition-colors">
+                    {tool.title}
+                  </h3>
+                  <ArrowRight
+                    size={14}
+                    aria-hidden="true"
+                    className="shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-accent-text"
+                  />
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                  {tool.desc}
+                </p>
+              </Link>
+            ))}
           </div>
         </section>
 

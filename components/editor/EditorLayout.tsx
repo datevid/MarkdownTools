@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useAppStore, type FileNode } from '@/lib/store';
+import { TOOL_LINKS } from '@/lib/siteConfig';
 import { cn, formatBytes, generateId, getUtf8ByteLength } from '@/lib/utils';
 import UploadModal from '@/components/upload/UploadModal';
 import NotificationSystem from '@/components/ui/NotificationSystem';
@@ -35,6 +36,9 @@ import {
     Layers,
     GitMerge,
     LayoutTemplate,
+    LayoutGrid,
+    ChevronDown,
+    ArrowRight,
     ListTree,
     Keyboard,
     BookOpen,
@@ -373,6 +377,16 @@ function SidebarContent({
                     <GitMerge size={14} aria-hidden="true" />
                     <span>Fusión (Binding Tool)</span>
                 </button>
+                <Link
+                    href="/herramientas"
+                    className="flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
+                >
+                    <span className="flex items-center gap-2">
+                        <LayoutGrid size={14} className="text-accent-text" aria-hidden="true" />
+                        <span>Más herramientas</span>
+                    </span>
+                    <ArrowRight size={12} className="text-muted-foreground" aria-hidden="true" />
+                </Link>
             </div>
 
             {/* Writing Modes (accessible on mobile & desktop) */}
@@ -479,6 +493,8 @@ function SidebarContent({
 export default function EditorLayout({ children }: { children: React.ReactNode }) {
     const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
     const [aboutModalOpen, setAboutModalOpen] = useState(false);
+    const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+    const toolsMenuRef = useRef<HTMLDivElement>(null);
     const [deleteConfirm, setDeleteConfirm] = useState<{
         open: boolean;
         fileId: string;
@@ -556,6 +572,27 @@ export default function EditorLayout({ children }: { children: React.ReactNode }
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [isDesktop, mobileSidebarOpen]);
+
+    // Close "Más herramientas" dropdown on outside click or Escape
+    useEffect(() => {
+        if (!toolsMenuOpen) return;
+        const handlePointerDown = (e: PointerEvent) => {
+            if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
+                setToolsMenuOpen(false);
+            }
+        };
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setToolsMenuOpen(false);
+            }
+        };
+        document.addEventListener('pointerdown', handlePointerDown);
+        window.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('pointerdown', handlePointerDown);
+            window.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [toolsMenuOpen]);
 
     const activeFile = files.find((f) => f.id === activeFileId);
     const activeBytes = activeFile ? getUtf8ByteLength(activeFile.content) : 0;
@@ -716,6 +753,92 @@ export default function EditorLayout({ children }: { children: React.ReactNode }
 
                 {/* Right Group: Compact Responsive Actions */}
                 <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                    {/* Tools Hub Dropdown */}
+                    <div ref={toolsMenuRef} className="relative inline-block">
+                        <button
+                            type="button"
+                            onClick={() => setToolsMenuOpen((prev) => !prev)}
+                            aria-expanded={toolsMenuOpen}
+                            aria-haspopup="menu"
+                            aria-label="Más herramientas Markdown"
+                            title="Más herramientas (Tablas, Word, HTML, Diff, Divisor, Slides)"
+                            className={cn(
+                                'inline-flex h-8 items-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors cursor-pointer',
+                                toolsMenuOpen
+                                    ? 'border-accent/50 bg-accent/15 text-accent-text'
+                                    : 'border-border bg-background text-foreground hover:bg-muted'
+                            )}
+                        >
+                            <LayoutGrid size={14} aria-hidden="true" />
+                            <span className="hidden lg:inline">Herramientas</span>
+                            <ChevronDown
+                                size={12}
+                                aria-hidden="true"
+                                className={cn('hidden lg:inline transition-transform duration-150', toolsMenuOpen && 'rotate-180')}
+                            />
+                        </button>
+
+                        {toolsMenuOpen && (
+                            <div
+                                role="menu"
+                                aria-label="Menú de herramientas Markdown"
+                                className="absolute right-0 top-full mt-2 z-50 w-72 max-w-[calc(100vw-1.5rem)] rounded-xl border border-border bg-card p-2 text-card-foreground shadow-2xl"
+                            >
+                                <div className="flex items-center justify-between px-2.5 py-1.5">
+                                    <span className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                                        Suite de Herramientas
+                                    </span>
+                                    <Link
+                                        href="/herramientas"
+                                        onClick={() => setToolsMenuOpen(false)}
+                                        className="text-[11px] font-bold text-accent-text hover:underline"
+                                    >
+                                        Ver Hub →
+                                    </Link>
+                                </div>
+                                <div className="max-h-[65vh] overflow-y-auto space-y-0.5">
+                                    {TOOL_LINKS.map((tool) => (
+                                        <Link
+                                            key={tool.href}
+                                            href={tool.href}
+                                            role="menuitem"
+                                            onClick={() => setToolsMenuOpen(false)}
+                                            className="flex flex-col rounded-lg px-2.5 py-2 transition-colors hover:bg-muted"
+                                        >
+                                            <span className="text-xs font-semibold text-foreground">
+                                                {tool.shortTitle}
+                                            </span>
+                                            <span className="line-clamp-1 text-[11px] text-muted-foreground">
+                                                {tool.desc}
+                                            </span>
+                                        </Link>
+                                    ))}
+                                </div>
+                                <div className="mt-1.5 border-t border-border pt-1.5">
+                                    <Link
+                                        href="/herramientas"
+                                        onClick={() => setToolsMenuOpen(false)}
+                                        className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent/10 px-3 py-2 text-xs font-bold text-accent-text hover:bg-accent/15 transition-colors"
+                                    >
+                                        <span>Explorar todas las herramientas</span>
+                                        <ArrowRight size={13} aria-hidden="true" />
+                                    </Link>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={() => setUploadModalOpen(true)}
+                        aria-label="Cargar archivos Markdown"
+                        title="Cargar archivos (.md, .markdown, .txt)"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-2 text-xs font-medium text-foreground hover:bg-muted transition-colors cursor-pointer"
+                    >
+                        <Upload size={14} aria-hidden="true" />
+                        <span className="hidden lg:inline">Cargar</span>
+                    </button>
+
                     <button
                         type="button"
                         onClick={() => setTemplatesOpen(true)}
@@ -859,13 +982,21 @@ export default function EditorLayout({ children }: { children: React.ReactNode }
                             recomendamos dividirlo en capítulos y unirlos con Binder / Binding Tool.
                         </span>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => setBindingModalOpen(true)}
-                        className="rounded-md border border-amber-500/40 bg-background/80 px-2.5 py-1 text-[11px] font-semibold hover:bg-background transition-colors cursor-pointer"
-                    >
-                        Abrir Binding Tool
-                    </button>
+                    <div className="flex items-center gap-2">
+                        <Link
+                            href="/dividir-markdown"
+                            className="rounded-md border border-amber-500/40 bg-background/80 px-2.5 py-1 text-[11px] font-semibold hover:bg-background transition-colors"
+                        >
+                            Dividir archivo
+                        </Link>
+                        <button
+                            type="button"
+                            onClick={() => setBindingModalOpen(true)}
+                            className="rounded-md border border-amber-500/40 bg-background/80 px-2.5 py-1 text-[11px] font-semibold hover:bg-background transition-colors cursor-pointer"
+                        >
+                            Abrir Binding Tool
+                        </button>
+                    </div>
                 </div>
             )}
 

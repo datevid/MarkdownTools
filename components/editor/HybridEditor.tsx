@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback, useSyncExtern
 import { useAppStore, type ViewMode } from '@/lib/store';
 import { cn, formatBytes, computeDocumentStats } from '@/lib/utils';
 import { extractHeadings, type MarkdownHeading } from '@/lib/headings';
+import { formatMarkdownDocument, insertOrUpdateToc } from '@/lib/markdownFormatter';
 import { createLatestMarkdownRenderer } from '@/lib/markdownClient';
 import { useTheme } from 'next-themes';
 import Toolbar, { type ToolbarAction } from './Toolbar';
@@ -159,6 +160,69 @@ function downloadSvgFile(svgContent: string, baseFileName?: string): void {
     link.download = `${cleanBase || 'diagrama'}-mermaid.svg`;
     link.click();
     URL.revokeObjectURL(url);
+}
+
+function downloadPngFromSvg(svgContent: string, baseFileName?: string): Promise<boolean> {
+    return new Promise((resolve) => {
+        try {
+            const cleanBase = (baseFileName ?? 'diagrama')
+                .replace(/\.(md|markdown|txt)$/i, '')
+                .replace(/[^a-zA-Z0-9_-]+/g, '-');
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(svgContent, 'image/svg+xml');
+            const svgEl = doc.querySelector('svg');
+            if (!svgEl) {
+                resolve(false);
+                return;
+            }
+            if (!svgEl.getAttribute('xmlns')) {
+                svgEl.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+            }
+            const viewBox = svgEl.getAttribute('viewBox')?.split(/[\s,]+/).map(Number);
+            const widthAttr = parseFloat(svgEl.getAttribute('width') ?? '');
+            const heightAttr = parseFloat(svgEl.getAttribute('height') ?? '');
+            const width = Number.isFinite(widthAttr) && widthAttr > 0 ? widthAttr : viewBox?.[2] || 900;
+            const height = Number.isFinite(heightAttr) && heightAttr > 0 ? heightAttr : viewBox?.[3] || 500;
+            svgEl.setAttribute('width', String(width));
+            svgEl.setAttribute('height', String(height));
+
+            const serialized = new XMLSerializer().serializeToString(svgEl);
+            const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
+            const img = new Image();
+            img.onload = () => {
+                const scale = 2;
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.ceil(width * scale);
+                canvas.height = Math.ceil(height * scale);
+                const ctx = canvas.getContext('2d');
+                if (!ctx) {
+                    resolve(false);
+                    return;
+                }
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.scale(scale, scale);
+                ctx.drawImage(img, 0, 0, width, height);
+                canvas.toBlob((blob) => {
+                    if (!blob) {
+                        resolve(false);
+                        return;
+                    }
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `${cleanBase || 'diagrama'}-mermaid.png`;
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    resolve(true);
+                }, 'image/png');
+            };
+            img.onerror = () => resolve(false);
+            img.src = dataUrl;
+        } catch {
+            resolve(false);
+        }
+    });
 }
 
 function escapeSelectorId(id: string): string {
@@ -668,9 +732,25 @@ export default function HybridEditor({
                         addNotification('Diagrama SVG descargado', 'success');
                     });
 
+                    const downloadPngBtn = document.createElement('button');
+                    downloadPngBtn.type = 'button';
+                    downloadPngBtn.className =
+                        'rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted transition-colors cursor-pointer';
+                    downloadPngBtn.textContent = 'PNG';
+                    downloadPngBtn.title = 'Descargar diagrama como imagen PNG';
+                    downloadPngBtn.addEventListener('click', () => {
+                        void downloadPngFromSvg(svg, fileName).then((ok) => {
+                            addNotification(
+                                ok ? 'Diagrama PNG descargado' : 'No se pudo generar el PNG',
+                                ok ? 'success' : 'error'
+                            );
+                        });
+                    });
+
                     actions.appendChild(zoomBtn);
                     actions.appendChild(copySvgBtn);
                     actions.appendChild(downloadBtn);
+                    actions.appendChild(downloadPngBtn);
                     bar.appendChild(title);
                     bar.appendChild(actions);
 
@@ -1118,6 +1198,25 @@ export default function HybridEditor({
                     insertBlock(block, '```mermaid\n'.length, diagram.length);
                     break;
                 }
+                case 'format': {
+                    nextValue = formatMarkdownDocument(current);
+                    nextSelStart = Math.min(start, nextValue.length);
+                    nextSelEnd = Math.min(end, nextValue.length);
+                    addNotification('Markdown formateado y tablas alineadas', 'success');
+                    break;
+                }
+                case 'insert-toc': {
+                    const { result, count } = insertOrUpdateToc(current);
+                    if (count === 0) {
+                        addNotification('Añade encabezados (#, ##) para generar una Tabla de Contenidos', 'info');
+                        return;
+                    }
+                    nextValue = result;
+                    nextSelStart = 0;
+                    nextSelEnd = 0;
+                    addNotification(`Tabla de Contenidos actualizada (${count} entradas)`, 'success');
+                    break;
+                }
                 default:
                     break;
             }
@@ -1135,6 +1234,7 @@ export default function HybridEditor({
             setShortcutsOpen,
             commitContent,
             restoreTextareaSelection,
+            addNotification,
         ]
     );
 
@@ -1992,6 +2092,12 @@ export default function HybridEditor({
                     <span className="hidden md:inline tabular-nums">{stats.lines} líneas</span>
                     <span className="hidden lg:inline tabular-nums">~{stats.readingMinutes} min lectura</span>
                     <span
+                        className="hidden xl:inline tabular-nums"
+                        title="Estimación aproximada de tokens para modelos LLM (~4 caracteres por token)"
+                    >
+                        ~{stats.estimatedTokens} tokens
+                    </span>
+                    <span
                         className={cn(
                             'inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium tabular-nums',
                             isHeavyFile
@@ -2131,6 +2237,21 @@ export default function HybridEditor({
                                 >
                                     <Download size={13} aria-hidden="true" />
                                     <span>Descargar .svg</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        void downloadPngFromSvg(lightbox.svg, fileName).then((ok) => {
+                                            addNotification(
+                                                ok ? 'Diagrama PNG descargado' : 'No se pudo generar el PNG',
+                                                ok ? 'success' : 'error'
+                                            );
+                                        });
+                                    }}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground hover:bg-muted cursor-pointer"
+                                >
+                                    <Download size={13} aria-hidden="true" />
+                                    <span>Descargar .png</span>
                                 </button>
                                 <button
                                     type="button"
